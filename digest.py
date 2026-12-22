@@ -2,15 +2,22 @@ import datetime
 import os
 import pathlib
 import re
+import time
 import xml.etree.ElementTree as ET
 import requests
 from google import genai
+from google.genai import errors
 
 FEED_URL = (
     "https://"
     + "rss.arxiv.org/atom/gr-qc+astro-ph.CO+astro-ph.HE+quant-ph+hep-th"
 )
 OPENALEX_URL = "https://" + "api.openalex.org/works"
+MODELS = (
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+)
 KEYWORDS = (
     "gravitational wave",
     "black hole",
@@ -114,14 +121,25 @@ if fresh:
       "and 1-sentence why it matters. Keep total output under 1,850 characters.\n\n"
       + "\n---\n".join(fresh[:15])
   )
+  digest = ""
   with genai.Client(api_key=os.environ["GEMINI_KEY"]) as client:
-    digest = (
-        client.models.generate_content(
-            model="gemini-3.8-flash",
-            contents=prompt,
-        ).text
-        or ""
-    )
+    for model_name in MODELS:
+      try:
+        print(f"Trying {model_name}...")
+        digest = (
+            client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+            ).text
+            or ""
+        )
+        if digest:
+          break
+      except errors.APIError as exc:
+        print(f"{model_name} failed ({exc.code}); trying next model.")
+        time.sleep(3)
+  if not digest:
+    raise RuntimeError("All fallback Gemini models were temporarily busy.")
   print(f"Digest length: {len(digest)} chars")
   for i in range(0, len(digest), 1900):
     hook = requests.post(
@@ -132,7 +150,6 @@ if fresh:
     hook.raise_for_status()
 
 seen_file.write_text("\n".join(sorted(seen | set(new_ids))[-500:]))
-
 
 
 

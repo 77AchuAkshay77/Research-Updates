@@ -104,7 +104,7 @@ if not candidates:
           ),
           "filter": f"from_publication_date:{since},has_abstract:true",
           "sort": "publication_date:desc",
-          "per_page": 20,
+          "per_page": 100,
       },
       headers={"User-Agent": "paper-digest-bot/1.0"},
       timeout=30,

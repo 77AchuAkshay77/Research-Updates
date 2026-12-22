@@ -1,7 +1,12 @@
-import os, pathlib, requests, xml.etree.ElementTree as ET
+import os
+import pathlib
+import xml.etree.ElementTree as ET
+import requests
 from google import genai
 
 NS = {"a": "http://w3.org"}
+ARXIV_URL = "https://arxiv.org"
+
 CATS = "(cat:gr-qc OR cat:astro-ph.CO OR cat:astro-ph.HE OR cat:quant-ph OR cat:hep-th)"
 TERMS = '(abs:"gravitational wave" OR abs:"black hole" OR abs:"dark energy" OR abs:"dark matter" OR abs:"quantum gravity")'
 QUERY = f"{CATS} AND {TERMS}"
@@ -9,8 +14,8 @@ QUERY = f"{CATS} AND {TERMS}"
 seen_file = pathlib.Path("seen.txt")
 seen = set(seen_file.read_text().splitlines()) if seen_file.exists() else set()
 
-feed = requests.get(
-    "https://arxiv.org",
+resp = requests.get(
+    ARXIV_URL,
     params={
         "search_query": QUERY,
         "sortBy": "submittedDate",
@@ -18,10 +23,11 @@ feed = requests.get(
         "max_results": 25,
     },
     timeout=30,
-).content
+)
+resp.raise_for_status()
 
 fresh, new_ids = [], []
-for entry in ET.fromstring(feed).findall("a:entry", NS):
+for entry in ET.fromstring(resp.content).findall("a:entry", NS):
     pid = entry.findtext("a:id", "", NS).strip()
     if not pid or pid in seen:
         continue
@@ -29,6 +35,8 @@ for entry in ET.fromstring(feed).findall("a:entry", NS):
     abstract = " ".join(entry.findtext("a:summary", "", NS).split())
     fresh.append(f"Title: {title}\nLink: {pid}\nAbstract: {abstract}")
     new_ids.append(pid)
+
+print(f"Found {len(fresh)} unseen papers.")
 
 if fresh:
     prompt = (
@@ -43,5 +51,11 @@ if fresh:
         contents=prompt,
     ).text or ""
     for i in range(0, len(digest), 1900):
-        requests.post(os.environ["HOOK_URL"], json={"content": digest[i : i + 1900]}, timeout=20)
-    seen_file.write_text("\n".join(sorted(seen | set(new_ids))[-500:]))
+        hook = requests.post(
+            os.environ["HOOK_URL"],
+            json={"content": digest[i : i + 1900]},
+            timeout=20,
+        )
+        hook.raise_for_status()
+
+seen_file.write_text("\n".join(sorted(seen | set(new_ids))[-500:]))

@@ -131,6 +131,7 @@ if batch_texts:
   prompt = (
       "Pick the 10 most important papers below across quantum physics, "
       "gravitational waves, dark energy, dark matter, and black holes. "
+      "The list is given in the order of preference from most important to least important. "
       "For each, give: bold title with link, 1-sentence core result, "
       "and 1-sentence why it matters. Separate each paper with a blank line "
       "and keep total output under 3,500 characters.\n\n"

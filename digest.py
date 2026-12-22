@@ -71,7 +71,16 @@ def rebuild_abstract(inv_index):
   return " ".join(words[k] for k in sorted(words))
 
 
-fresh, new_ids = [], []
+def post_discord(text):
+  for i in range(0, len(text), 1900):
+    requests.post(
+        os.environ["HOOK_URL"],
+        json={"content": text[i : i + 1900]},
+        timeout=20,
+    ).raise_for_status()
+
+
+candidates = []
 for entry in entries:
   pid = get_text(entry, "id") or get_link(entry)
   if not pid or pid in seen:
@@ -80,10 +89,11 @@ for entry in entries:
   abstract = get_text(entry, "summary") or get_text(entry, "content")
   if not any(kw in f"{title} {abstract}".lower() for kw in KEYWORDS):
     continue
-  fresh.append(f"Title: {title}\nLink: {get_link(entry)}\nAbstract: {abstract}")
-  new_ids.append(pid)
+  candidates.append(
+      (pid, f"Title: {title}\nLink: {get_link(entry)}\nAbstract: {abstract}")
+  )
 
-if not fresh:
+if not candidates:
   since = (datetime.date.today() - datetime.timedelta(days=14)).isoformat()
   oa = requests.get(
       OPENALEX_URL,
@@ -94,7 +104,7 @@ if not fresh:
           ),
           "filter": f"from_publication_date:{since},has_abstract:true",
           "sort": "publication_date:desc",
-          "per_page": 15,
+          "per_page": 20,
       },
       headers={"User-Agent": "paper-digest-bot/1.0"},
       timeout=30,
@@ -107,19 +117,24 @@ if not fresh:
     title = (work.get("title") or "").strip()
     link = work.get("doi") or pid
     abstract = rebuild_abstract(work.get("abstract_inverted_index"))
-    fresh.append(f"Title: {title}\nLink: {link}\nAbstract: {abstract}")
-    new_ids.append(pid)
-  print(f"OpenAlex fallback added {len(fresh)} unseen papers.")
+    candidates.append(
+        (pid, f"Title: {title}\nLink: {link}\nAbstract: {abstract}")
+    )
+  print(f"OpenAlex fallback added {len(candidates)} unseen papers.")
 
-print(f"Found {len(fresh)} matching unseen papers.")
+batch = candidates[:20]
+batch_ids = [pid for pid, _ in batch]
+batch_texts = [text for _, text in batch]
+print(f"Found {len(candidates)} matching unseen papers; reviewing {len(batch)}.")
 
-if fresh:
+if batch_texts:
   prompt = (
-      "Pick the 5 most important papers below across quantum physics, "
+      "Pick the 10 most important papers below across quantum physics, "
       "gravitational waves, dark energy, dark matter, and black holes. "
       "For each, give: bold title with link, 1-sentence core result, "
-      "and 1-sentence why it matters. Keep total output under 1,850 characters.\n\n"
-      + "\n---\n".join(fresh[:15])
+      "and 1-sentence why it matters. Separate each paper with a blank line "
+      "and keep total output under 3,500 characters.\n\n"
+      + "\n---\n".join(batch_texts)
   )
   digest = ""
   with genai.Client(api_key=os.environ["GEMINI_KEY"]) as client:
@@ -141,15 +156,19 @@ if fresh:
   if not digest:
     raise RuntimeError("All fallback Gemini models were temporarily busy.")
   print(f"Digest length: {len(digest)} chars")
-  for i in range(0, len(digest), 1900):
-    hook = requests.post(
-        os.environ["HOOK_URL"],
-        json={"content": digest[i : i + 1900]},
-        timeout=20,
-    )
-    hook.raise_for_status()
+  chunk = ""
+  for block in digest.split("\n\n"):
+    piece = f"{chunk}\n\n{block}" if chunk else block
+    if len(piece) > 1900:
+      if chunk:
+        post_discord(chunk)
+      chunk = block
+    else:
+      chunk = piece
+  if chunk:
+    post_discord(chunk)
 
-seen_file.write_text("\n".join(sorted(seen | set(new_ids))[-500:]))
+seen_file.write_text("\n".join(sorted(seen | set(batch_ids))[-500:]))
 
 
 

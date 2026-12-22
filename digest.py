@@ -116,15 +116,15 @@ if fresh:
       "and 1-sentence why it matters. Keep total output under 1,850 characters.\n\n"
       + "\n---\n".join(fresh[:15])
   )
-  digest = (
-      genai.Client(api_key=os.environ["GEMINI_KEY"])
-      .models.generate_content(
-          model="gemini-3.8-flash",
-          contents=prompt,
-      )
-      .text
-      or ""
-  )
+   with genai.Client(api_key=os.environ["GEMINI_KEY"]) as client:
+    digest = (
+        client.models.generate_content(
+            model="gemini-3.8-flash",
+            contents=prompt,
+        ).text
+        or ""
+    )
+
   print(f"Digest length: {len(digest)} chars")
   for i in range(0, len(digest), 1900):
     hook = requests.post(

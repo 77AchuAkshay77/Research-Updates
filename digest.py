@@ -104,7 +104,7 @@ if not candidates:
           ),
           "filter": f"from_publication_date:{since},has_abstract:true",
           "sort": "publication_date:desc",
-          "per_page": 20,
+          "per_page": 50,
       },
       headers={"User-Agent": "paper-digest-bot/1.0"},
       timeout=30,
@@ -129,7 +129,7 @@ print(f"Found {len(candidates)} matching unseen papers; reviewing {len(batch)}."
 
 if batch_texts:
   prompt = (
-      "Pick maximum 8 most important papers below across quantum physics, "
+      "Pick maximum 10 most important papers below across quantum physics, "
       "gravitational waves, dark energy, dark matter, and black holes. "
       "For each paper, specifiy which topic it is from."
       "The list is given in the order of preference from most important to least important. "

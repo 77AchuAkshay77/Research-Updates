@@ -24,7 +24,6 @@ KEYWORDS = (
     "dark energy",
     "dark matter",
     "quantum gravity",
-    "entanglement",
 )
 
 seen_file = pathlib.Path("seen.txt")
@@ -130,7 +129,7 @@ print(f"Found {len(candidates)} matching unseen papers; reviewing {len(batch)}."
 if batch_texts:
   prompt = (
       "Pick maximum 10 most important papers below across quantum physics, "
-      "gravitational waves, dark energy, dark matter, and black holes. "
+      "gravitational waves. "
       "For each paper, specifiy which topic it is from."
       "The list is given in the order of preference from most important to least important. "
       "For each, give: bold title with link, 1-sentence core result, "
